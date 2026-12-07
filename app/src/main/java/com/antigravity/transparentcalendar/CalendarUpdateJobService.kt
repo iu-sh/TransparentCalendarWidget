@@ -30,8 +30,7 @@ class CalendarUpdateJobService : JobService() {
                         JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS
                     )
                 )
-                // Add a small delay to batch updates if multiple changes happen quickly
-                .setTriggerContentUpdateDelay(500) 
+                .setTriggerContentUpdateDelay(500)
                 .setTriggerContentMaxDelay(2000)
                 .build()
 
@@ -43,33 +42,32 @@ class CalendarUpdateJobService : JobService() {
 
     override fun onStartJob(params: JobParameters?): Boolean {
         Log.d(TAG, "onStartJob: Calendar content changed")
-        
-        // Trigger widget update
+
         val appWidgetManager = AppWidgetManager.getInstance(this)
         val componentName = ComponentName(this, CalendarWidgetProvider::class.java)
         val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
-        
+
         if (appWidgetIds.isNotEmpty()) {
             Log.d(TAG, "Updating ${appWidgetIds.size} widgets")
-            val intent = Intent(this, CalendarWidgetProvider::class.java)
-            intent.action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-            intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, appWidgetIds)
+            val intent = Intent(this, CalendarWidgetProvider::class.java).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, appWidgetIds)
+            }
             sendBroadcast(intent)
-            
-            // Also notify data changed for the list view
             appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.event_list)
         }
 
-        // Schedule alarms for upcoming events
+        // Schedule alarms for upcoming events & sync live ongoing notification
         EventAlarmScheduler.scheduleUpcomingAlarms(this)
+        OngoingEventManager.syncOngoingEvent(this)
 
         // Reschedule the job to keep monitoring
         scheduleJob(this)
-        
-        return false // Work is done synchronously
+
+        return false
     }
 
     override fun onStopJob(params: JobParameters?): Boolean {
-        return true // Reschedule if stopped
+        return true
     }
 }

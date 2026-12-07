@@ -4,18 +4,17 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
-import android.graphics.Color
 import android.provider.CalendarContract
+import android.text.format.DateFormat
 import android.text.format.DateUtils
-import android.view.View
+import android.util.Log
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-
-import android.util.Log
+import java.util.TimeZone
 
 class CalendarWidgetFactory(private val context: Context, intent: Intent) : RemoteViewsService.RemoteViewsFactory {
 
@@ -42,15 +41,16 @@ class CalendarWidgetFactory(private val context: Context, intent: Intent) : Remo
         widgetItems = emptyList()
     }
 
-    override fun getCount(): Int {
-        return widgetItems.size
-    }
+    override fun getCount(): Int = widgetItems.size
 
     override fun getViewAt(position: Int): RemoteViews {
-        if (position >= widgetItems.size) return RemoteViews(context.packageName, R.layout.widget_event_item)
+        if (position >= widgetItems.size) {
+            return RemoteViews(context.packageName, R.layout.widget_event_item)
+        }
 
         val item = widgetItems[position]
-        
+        val now = System.currentTimeMillis()
+
         return when (item) {
             is WidgetListItem.HeaderItem -> {
                 val views = RemoteViews(context.packageName, R.layout.widget_date_header)
@@ -63,28 +63,28 @@ class CalendarWidgetFactory(private val context: Context, intent: Intent) : Remo
 
                 views.setTextViewText(R.id.event_title, event.title)
 
+                val isOngoing = !event.isAllDay && now >= event.start && now < event.end
                 val timeText = if (event.isAllDay) {
                     "All Day"
                 } else {
-                    val startFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-                    val endFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-                    "${startFormat.format(Date(event.start))} - ${endFormat.format(Date(event.end))}"
+                    val timeFormat = DateFormat.getTimeFormat(context)
+                    val range = "${timeFormat.format(Date(event.start))} – ${timeFormat.format(Date(event.end))}"
+                    if (isOngoing) "● NOW  •  $range" else range
                 }
                 views.setTextViewText(R.id.event_time, timeText)
 
                 var color = event.color
                 if (color == 0) {
-                    color = context.getColor(R.color.purple_500) // Default fallback
+                    color = context.getColor(R.color.accent_primary)
                 }
-                
-                
                 views.setInt(R.id.item_background, "setColorFilter", color)
 
-                val fillInIntent = Intent()
-                val eventUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
-                fillInIntent.setDataAndType(eventUri, "vnd.android.cursor.item/event")
-                fillInIntent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.start)
-                fillInIntent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
+                val fillInIntent = Intent().apply {
+                    val eventUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
+                    setDataAndType(eventUri, "vnd.android.cursor.item/event")
+                    putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.start)
+                    putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
+                }
                 views.setOnClickFillInIntent(R.id.item_root, fillInIntent)
 
                 views
@@ -92,13 +92,9 @@ class CalendarWidgetFactory(private val context: Context, intent: Intent) : Remo
         }
     }
 
-    override fun getLoadingView(): RemoteViews? {
-        return null
-    }
+    override fun getLoadingView(): RemoteViews? = null
 
-    override fun getViewTypeCount(): Int {
-        return 2
-    }
+    override fun getViewTypeCount(): Int = 2
 
     override fun getItemId(position: Int): Long {
         return when (val item = widgetItems[position]) {
@@ -107,94 +103,81 @@ class CalendarWidgetFactory(private val context: Context, intent: Intent) : Remo
         }
     }
 
-    override fun hasStableIds(): Boolean {
-        return true
-    }
+    override fun hasStableIds(): Boolean = true
 
     private fun processEvents(events: List<EventModel>): List<WidgetListItem> {
         val items = ArrayList<WidgetListItem>()
         if (events.isEmpty()) return items
 
         val headerFormat = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
-        val todayFormat = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
-        
-        val calendar = Calendar.getInstance()
-        // Reset to start of today
-        calendar.set(Calendar.HOUR_OF_DAY, 0)
-        calendar.set(Calendar.MINUTE, 0)
-        calendar.set(Calendar.SECOND, 0)
-        calendar.set(Calendar.MILLISECOND, 0)
-        
+        val now = System.currentTimeMillis()
+
+        val calendar = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
         val todayStart = calendar.timeInMillis
-        val todayDateText = todayFormat.format(Date(todayStart))
+        val todayDateText = headerFormat.format(Date(todayStart))
 
-        // Helper for All-Day event calculations (All-day events are stored in UTC)
-        val utcCalendar = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
+        // All-day events are stored in UTC midnight boundaries
+        val utcCalendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
 
-        // Process for the next 7 days (matching fetchEvents range)
         for (i in 0..7) {
             val dayStart = calendar.timeInMillis
             val currentDayYear = calendar.get(Calendar.YEAR)
             val currentDayOfYear = calendar.get(Calendar.DAY_OF_YEAR)
-            
+
             calendar.add(Calendar.DAY_OF_YEAR, 1)
             val dayEnd = calendar.timeInMillis
-            
+
             val dayDateText = headerFormat.format(Date(dayStart))
-            
-            // Filter events that overlap with this day
+
             val dayEvents = events.filter { event ->
                 if (event.isAllDay) {
-                    // For all-day events, compare dates using UTC to avoid timezone bleed
                     utcCalendar.timeInMillis = event.start
-                    val startYear = utcCalendar.get(Calendar.YEAR)
-                    val startDay = utcCalendar.get(Calendar.DAY_OF_YEAR)
-                    // Simple comparable value: Year * 400 + Day (sufficient for near-term)
-                    val startVal = startYear * 400 + startDay
-                    
+                    val startVal = utcCalendar.get(Calendar.YEAR) * 400 + utcCalendar.get(Calendar.DAY_OF_YEAR)
+
                     utcCalendar.timeInMillis = event.end
-                    val endYear = utcCalendar.get(Calendar.YEAR)
-                    val endDay = utcCalendar.get(Calendar.DAY_OF_YEAR)
-                    val endVal = endYear * 400 + endDay
-                    
+                    val endVal = utcCalendar.get(Calendar.YEAR) * 400 + utcCalendar.get(Calendar.DAY_OF_YEAR)
+
                     val loopVal = currentDayYear * 400 + currentDayOfYear
-                    
                     loopVal >= startVal && loopVal < endVal
                 } else {
-                    // Standard physical overlap for regular events
-                    event.start < dayEnd && event.end > dayStart
+                    event.end >= now && event.start < dayEnd && event.end > dayStart
                 }
             }
-            
+
             if (dayEvents.isNotEmpty()) {
-                // Add header if not today
                 if (dayDateText != todayDateText) {
-                    val headerId = ("header_" + dayDateText).hashCode().toLong()
+                    val headerId = ("header_$dayDateText").hashCode().toLong()
                     items.add(WidgetListItem.HeaderItem(dayDateText, headerId))
                 }
-                
+
                 for (event in dayEvents) {
-                    // Create a unique ID for this specific day's entry of the event
-                    val uniqueId = (event.id.toString() + "_" + dayStart).hashCode().toLong()
+                    val uniqueId = "${event.id}_${event.start}_$dayStart".hashCode().toLong()
                     items.add(WidgetListItem.EventItem(event, uniqueId))
                 }
             }
         }
-        
+
         return items
     }
 
     private fun fetchEvents(): List<EventModel> {
         Log.d(TAG, "fetchEvents called")
         val events = ArrayList<EventModel>()
-        
-        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) 
-            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.READ_CALENDAR
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
             Log.e(TAG, "READ_CALENDAR permission not granted")
             return events
         }
-
-
 
         val projection = arrayOf(
             CalendarContract.Instances.EVENT_ID,
@@ -206,25 +189,28 @@ class CalendarWidgetFactory(private val context: Context, intent: Intent) : Remo
         )
 
         val now = System.currentTimeMillis()
-        val endRange = now + DateUtils.WEEK_IN_MILLIS // Next 7 days
+        // Start slightly before today's midnight to ensure UTC all-day events for today are included
+        val queryStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis - DateUtils.DAY_IN_MILLIS
+        val endRange = now + DateUtils.WEEK_IN_MILLIS
 
-        val selection = "${CalendarContract.Instances.END} >= ? AND ${CalendarContract.Instances.BEGIN} <= ?"
-        val selectionArgs = arrayOf(now.toString(), endRange.toString())
-
-        // Construct the URI for the instance table
         val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
-        ContentUris.appendId(builder, now)
+        ContentUris.appendId(builder, queryStart)
         ContentUris.appendId(builder, endRange)
 
         try {
             val cursor: Cursor? = context.contentResolver.query(
                 builder.build(),
                 projection,
-                selection,
-                selectionArgs,
-                "${CalendarContract.Instances.BEGIN} ASC"
+                null,
+                null,
+                "${CalendarContract.Instances.ALL_DAY} DESC, ${CalendarContract.Instances.BEGIN} ASC"
             )
-            
+
             if (cursor == null) {
                 Log.e(TAG, "Cursor is null")
                 return events
@@ -245,7 +231,7 @@ class CalendarWidgetFactory(private val context: Context, intent: Intent) : Remo
 
                 while (it.moveToNext()) {
                     val id = it.getLong(idIndex)
-                    val title = it.getString(titleIndex) ?: "No Title"
+                    val title = it.getString(titleIndex) ?: "Untitled Event"
                     val start = it.getLong(beginIndex)
                     val end = it.getLong(endIndex)
                     val color = if (colorIndex != -1) it.getInt(colorIndex) else 0
@@ -257,9 +243,8 @@ class CalendarWidgetFactory(private val context: Context, intent: Intent) : Remo
             Log.d(TAG, "Fetched ${events.size} events")
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching events", e)
-            e.printStackTrace()
         }
-        
+
         return events
     }
 }

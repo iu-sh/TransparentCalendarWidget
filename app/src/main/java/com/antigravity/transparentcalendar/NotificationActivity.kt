@@ -75,6 +75,12 @@ class NotificationActivity : Activity() {
     
     private fun setupUI() {
         binding.eventTitle.text = eventTitle
+        if (eventStart > 0 && eventEnd > eventStart) {
+            val timeFormat = android.text.format.DateFormat.getTimeFormat(this)
+            binding.eventTimeRange.text = "${timeFormat.format(java.util.Date(eventStart))} – ${timeFormat.format(java.util.Date(eventEnd))}"
+        } else {
+            binding.eventTimeRange.text = getString(R.string.notification_starting_now)
+        }
         updateSnoozeDisplay()
     }
     

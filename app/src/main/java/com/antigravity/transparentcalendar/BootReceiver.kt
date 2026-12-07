@@ -25,6 +25,11 @@ class BootReceiver : BroadcastReceiver() {
 
             // Reschedule the calendar monitoring job
             CalendarUpdateJobService.scheduleJob(context)
+
+            // Refresh widgets, reschedule midnight rollover, and restore live ongoing event
+            CalendarWidgetProvider.updateAllWidgets(context)
+            CalendarWidgetProvider.scheduleMidnightRefresh(context)
+            OngoingEventManager.syncOngoingEvent(context)
         }
     }
 }

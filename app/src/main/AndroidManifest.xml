@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -17,9 +18,9 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.TransparentCalendarWidget"
         tools:targetApi="31">
@@ -36,7 +37,7 @@
         <activity
             android:name="com.antigravity.transparentcalendar.WidgetConfigActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.Light">
+            android:theme="@style/Theme.TransparentCalendarWidget">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
@@ -58,6 +59,12 @@
             android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.antigravity.transparentcalendar.ACTION_MIDNIGHT_REFRESH" />
             </intent-filter>
 
             <meta-data
@@ -67,6 +74,10 @@
 
         <receiver
             android:name="com.antigravity.transparentcalendar.AlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.antigravity.transparentcalendar.OngoingEventReceiver"
             android:exported="false" />
 
         <receiver
@@ -90,4 +101,3 @@
     </application>
 
 </manifest>
-

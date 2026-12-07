@@ -64,6 +64,10 @@ class AlarmReceiver : BroadcastReceiver() {
             eventStart,
             eventEnd
         )
+
+        // Start/sync the live ongoing event notification & refresh widget NOW state
+        OngoingEventManager.syncOngoingEvent(context)
+        CalendarWidgetProvider.updateAllWidgets(context)
     }
     
     private fun playSound(context: Context, soundUriString: String?) {
